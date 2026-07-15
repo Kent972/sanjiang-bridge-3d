@@ -296,7 +296,7 @@ objLoader.load('./原行人天桥.obj', (obj) => {
   if (xhr.total > 0) progressEl.textContent = Math.round((xhr.loaded / xhr.total) * 50) + '%';
 }, () => updateProgress());
 
-objLoader.load('./行人天桥加装顶棚.obj', (obj) => {
+objLoader.load('./行人天桥加装顶棚2.obj', (obj) => {
   obj.traverse(child => {
     if (child.isMesh) {
       child.castShadow = child.receiveShadow = true;
