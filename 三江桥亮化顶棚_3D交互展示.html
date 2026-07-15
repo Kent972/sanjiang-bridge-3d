@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>三江桥亮化顶棚 · 3D交互展示</title>
+<style>
+:root {
+  --bg: #1a1a2e;
+  --panel-bg: rgba(18, 18, 36, 0.94);
+  --accent: #C9A96E;
+  --text: #e0e0e0;
+  --text-secondary: #9090a8;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+  background: var(--bg);
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#canvas-container { position:fixed; top:0; left:0; width:100%; height:100%; z-index:1; }
+canvas { display:block; }
+
+#loading {
+  position:fixed; top:0; left:0; width:100%; height:100%;
+  z-index:100; background: var(--bg);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  transition: opacity 0.5s ease;
+}
+#loading.hidden { opacity:0; pointer-events:none; }
+#loading .loader-ring {
+  width:48px; height:48px; border:3px solid rgba(201,169,110,0.2);
+  border-top-color: var(--accent); border-radius:50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform:rotate(360deg); } }
+#loading .load-text { margin-top:16px; color:var(--text); font-size:14px; letter-spacing:1px; }
+#loading .load-sub { margin-top:6px; color:var(--text-secondary); font-size:11px; }
+
+#title-bar {
+  position:fixed; top:24px; left:50%; transform:translateX(-50%);
+  z-index:10; pointer-events:none; text-align:center;
+}
+#title-bar h1 { font-size:22px; font-weight:600; color:#fff; letter-spacing:3px;
+  text-shadow:0 0 24px rgba(201,169,110,0.25); }
+#title-bar .subtitle { font-size:12px; color:var(--text-secondary); margin-top:4px; letter-spacing:1px; }
+
+#panel {
+  position:fixed; bottom:30px; left:50%; transform:translateX(-50%);
+  z-index:10; background:var(--panel-bg);
+  border:1px solid rgba(255,255,255,0.06); border-radius:14px;
+  padding:14px 22px; display:flex; gap:10px; align-items:center;
+  backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
+  box-shadow:0 8px 32px rgba(0,0,0,0.45);
+}
+#panel button {
+  background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1);
+  color:var(--text); padding:9px 16px; border-radius:9px; cursor:pointer;
+  font-size:12.5px; font-family:inherit; letter-spacing:0.5px;
+  transition:all 0.25s ease; white-space:nowrap;
+}
+#panel button:hover { background:rgba(255,255,255,0.1); border-color:var(--accent); color:#fff; }
+#panel button.active { background:var(--accent); border-color:var(--accent); color:#1a1a2e; font-weight:600; }
+#panel .divider { width:1px; height:22px; background:rgba(255,255,255,0.08); margin:0 3px; }
+#panel label { color:var(--text-secondary); font-size:10px; letter-spacing:1px; }
+#panel input[type="range"] { width:70px; accent-color:var(--accent); }
+
+#legend {
+  position:fixed; top:130px; right:28px; z-index:10;
+  display:flex; flex-direction:column; gap:8px;
+}
+.legend-item { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--text-secondary); }
+.legend-dot { width:9px; height:9px; border-radius:50%; }
+.legend-dot.bridge { background:#7a8b9e; box-shadow:0 0 6px rgba(122,139,158,0.5); }
+.legend-dot.roof { background:var(--accent); box-shadow:0 0 8px rgba(201,169,110,0.6); }
+
+#hint {
+  position:fixed; bottom:110px; left:50%; transform:translateX(-50%);
+  z-index:10; color:var(--text-secondary); font-size:10px; letter-spacing:1.5px;
+  pointer-events:none; opacity:0.7;
+}
+
+@media (max-width:768px) {
+  #panel { gap:6px; padding:10px 14px; flex-wrap:wrap; }
+  #panel button { padding:7px 11px; font-size:11px; }
+  #title-bar h1 { font-size:17px; }
+  #legend { top:110px; right:10px; }
+  #hint { bottom:150px; }
+}
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+
+<div id="loading">
+  <div class="loader-ring"></div>
+  <div class="load-text">加载模型中...</div>
+  <div class="load-sub" id="load-progress">0%</div>
+</div>
+
+<div id="title-bar">
+  <h1>三江桥 · 亮化顶棚方案</h1>
+  <div class="subtitle">行人天桥 · 3D 交互拆分展示</div>
+</div>
+
+<div id="legend">
+  <div class="legend-item"><span class="legend-dot bridge"></span> 原桥身结构</div>
+  <div class="legend-item"><span class="legend-dot roof"></span> 亮化顶棚</div>
+</div>
+
+<div id="hint">拖拽旋转 · 滚轮缩放 · 右键平移 · 快捷键 E/H/F/S/T/V/A/R</div>
+
+<div id="panel">
+  <button id="btn-explode">拆分顶棚</button>
+  <button id="btn-roof-toggle">隐藏顶棚</button>
+  <div class="divider"></div>
+  <button id="btn-view-front">正面</button>
+  <button id="btn-view-side">侧面</button>
+  <button id="btn-view-top">俯视</button>
+  <button id="btn-view-full">全景</button>
+  <div class="divider"></div>
+  <label>透明度</label>
+  <input type="range" id="opacity-slider" min="20" max="100" value="65">
+  <div class="divider"></div>
+  <button id="btn-auto-rotate">自动旋转</button>
+  <button id="btn-reset">重置视角</button>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a1a2e);
+scene.fog = new THREE.Fog(0x1a1a2e, 300, 1200);
+
+const camera = new THREE.PerspectiveCamera(55, container.clientWidth/container.clientHeight, 5, 3000);
+camera.position.set(600, 400, 800);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(container.clientWidth, container.clientHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.3;
+container.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 30, -250);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 50;
+controls.maxDistance = 2000;
+controls.maxPolarAngle = Math.PI * 0.78;
+controls.update();
+
+// ==================== 光照 ====================
+scene.add(new THREE.AmbientLight(0x334466, 1.8));
+
+const sun = new THREE.DirectionalLight(0xffeedd, 8);
+sun.position.set(400, 500, 200);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 10;
+sun.shadow.camera.far = 2000;
+sun.shadow.camera.left = -600;
+sun.shadow.camera.right = 600;
+sun.shadow.camera.top = 400;
+sun.shadow.camera.bottom = -300;
+sun.shadow.bias = -0.0001;
+scene.add(sun);
+
+scene.add(new THREE.DirectionalLight(0xaaccff, 3).position.set(-200, 100, -200));
+scene.add(new THREE.DirectionalLight(0xffffff, 4).position.set(0, 60, -500));
+
+// ==================== 地面 ====================
+const groundGeo = new THREE.PlaneGeometry(1500, 1500);
+const groundMat = new THREE.MeshStandardMaterial({ color:0x1a1a28, roughness:0.9, metalness:0.1 });
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.rotation.x = -Math.PI/2;
+ground.position.y = -65;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const grid = new THREE.PolarGridHelper(700, 64, 32, 128, 0x333355, 0x222244);
+grid.position.y = -64.5;
+scene.add(grid);
+
+// ==================== 模型 ====================
+const loadingEl = document.getElementById('loading');
+const progressEl = document.getElementById('load-progress');
+const bridgeGroup = new THREE.Group();
+const roofGroup = new THREE.Group();
+bridgeGroup.name = '桥身';
+roofGroup.name = '顶棚';
+
+let totalToLoad = 2;
+let loadedCount = 0;
+const fullBBox = new THREE.Box3();
+
+function updateProgress() {
+  loadedCount++;
+  const pct = Math.round((loadedCount / totalToLoad) * 100);
+  progressEl.textContent = pct + '%';
+  if (loadedCount >= totalToLoad) {
+    setTimeout(() => {
+      loadingEl.classList.add('hidden');
+      fitCameraToModel();
+    }, 600);
+  }
+}
+
+function expandBBox(group) {
+  group.traverse(child => {
+    if (child.isMesh) {
+      child.updateWorldMatrix(true, false);
+      const geo = child.geometry;
+      if (geo) {
+        geo.computeBoundingBox();
+        const box = geo.boundingBox.clone().applyMatrix4(child.matrixWorld);
+        fullBBox.expandByPoint(box.min);
+        fullBBox.expandByPoint(box.max);
+      }
+    }
+  });
+}
+
+function fitCameraToModel() {
+  if (fullBBox.isEmpty()) return;
+  const center = new THREE.Vector3();
+  fullBBox.getCenter(center);
+  const size = new THREE.Vector3();
+  fullBBox.getSize(size);
+  const maxDim = Math.max(size.x, size.y, size.z);
+  const fovRad = camera.fov * (Math.PI / 180);
+  const dist = maxDim / (2 * Math.tan(fovRad / 2)) * 1.6;
+
+  const startPos = camera.position.clone();
+  const startTgt = controls.target.clone();
+  const targetPos = new THREE.Vector3(
+    center.x + dist * 0.6,
+    center.y + dist * 0.45,
+    center.z + dist * 0.55
+  );
+  window._fullView = { pos: targetPos.clone(), tgt: center.clone() };
+
+  const st = performance.now();
+  const dur = 1500;
+  function step(t) {
+    const f = Math.min((t - st) / dur, 1);
+    const ease = f < 0.5 ? 2 * f * f : -1 + (4 - 2 * f) * f;
+    camera.position.lerpVectors(startPos, targetPos, ease);
+    controls.target.lerpVectors(startTgt, center, ease);
+    controls.update();
+    if (f < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+const objLoader = new OBJLoader();
+
+objLoader.load('./原行人天桥.obj', (obj) => {
+  obj.traverse(child => {
+    if (child.isMesh) {
+      child.castShadow = child.receiveShadow = true;
+      if (child.material) {
+        const apply = (m) => {
+          if (!m.color || m.color.getHex() === 0xffffff) m.color = new THREE.Color(0x7a8b9e);
+          m.roughness = 0.45; m.metalness = 0.7;
+        };
+        if (Array.isArray(child.material)) child.material.forEach(apply);
+        else apply(child.material);
+      }
+    }
+  });
+  bridgeGroup.add(obj); scene.add(bridgeGroup);
+  expandBBox(bridgeGroup); updateProgress();
+}, (xhr) => {
+  if (xhr.total > 0) progressEl.textContent = Math.round((xhr.loaded / xhr.total) * 50) + '%';
+}, () => updateProgress());
+
+objLoader.load('./行人天桥加装顶棚.obj', (obj) => {
+  obj.traverse(child => {
+    if (child.isMesh) {
+      child.castShadow = child.receiveShadow = true;
+      if (child.material) {
+        const apply = (m) => {
+          if (!m.color || m.color.getHex() === 0xffffff) m.color = new THREE.Color(0xc8b090);
+          m.roughness = 0.3; m.metalness = 0.85;
+          m.transparent = true;
+          m.opacity = 0.65;
+        };
+        if (Array.isArray(child.material)) child.material.forEach(apply);
+        else apply(child.material);
+      }
+    }
+  });
+  roofGroup.add(obj); scene.add(roofGroup);
+  expandBBox(roofGroup); updateProgress();
+}, (xhr) => {
+  if (xhr.total > 0) progressEl.textContent = 50 + Math.round((xhr.loaded / xhr.total) * 50) + '%';
+}, () => updateProgress());
+
+// ==================== 粒子 ====================
+const pGeo = new THREE.BufferGeometry();
+const pp = new Float32Array(200 * 3);
+for (let i = 0; i < 200; i++) {
+  pp[i*3] = (Math.random()-0.5)*800;
+  pp[i*3+1] = Math.random()*200;
+  pp[i*3+2] = (Math.random()-0.5)*700 - 250;
+}
+pGeo.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+const particles = new THREE.Points(pGeo, new THREE.PointsMaterial({
+  color:0xffcc88, size:0.8, transparent:true, opacity:0.4,
+  depthWrite:false, blending:THREE.AdditiveBlending
+}));
+scene.add(particles);
+
+// ==================== 状态 ====================
+let isExploded = false, isRoofVisible = true, isAutoRotating = false;
+const explodeOffset = new THREE.Vector3(0, 80, 0);
+
+function animateCam(px, py, pz, tx, ty, tz, dur = 1200) {
+  const sP = camera.position.clone(), eP = new THREE.Vector3(px, py, pz);
+  const sT = controls.target.clone(), eT = new THREE.Vector3(tx, ty, tz);
+  const st = performance.now();
+  (function step(t) {
+    const f = Math.min((t - st) / dur, 1);
+    const ease = f < 0.5 ? 2*f*f : -1 + (4-2*f)*f;
+    camera.position.lerpVectors(sP, eP, ease);
+    controls.target.lerpVectors(sT, eT, ease);
+    controls.update();
+    if (f < 1) requestAnimationFrame(step);
+  })(st);
+}
+
+const bc = new THREE.Vector3(-21, 35, -246);
+const D = 900;
+
+document.getElementById('btn-view-front').addEventListener('click', () => animateCam(bc.x, bc.y+D*0.22, bc.z+D, bc.x, bc.y, bc.z));
+document.getElementById('btn-view-side').addEventListener('click', () => animateCam(bc.x+D, bc.y+D*0.22, bc.z, bc.x, bc.y, bc.z));
+document.getElementById('btn-view-top').addEventListener('click', () => animateCam(bc.x, bc.y+D*1.1, bc.z+10, bc.x, bc.y, bc.z));
+document.getElementById('btn-view-full').addEventListener('click', () => {
+  if (window._fullView) animateCam(window._fullView.pos.x, window._fullView.pos.y, window._fullView.pos.z, window._fullView.tgt.x, window._fullView.tgt.y, window._fullView.tgt.z);
+  else fitCameraToModel();
+});
+
+const btnExplode = document.getElementById('btn-explode');
+const btnRoofToggle = document.getElementById('btn-roof-toggle');
+const btnAutoRotate = document.getElementById('btn-auto-rotate');
+const btnReset = document.getElementById('btn-reset');
+const opacitySlider = document.getElementById('opacity-slider');
+
+btnExplode.addEventListener('click', () => {
+  isExploded = !isExploded;
+  btnExplode.textContent = isExploded ? '组合顶棚' : '拆分顶棚';
+  btnExplode.classList.toggle('active', isExploded);
+});
+btnRoofToggle.addEventListener('click', () => {
+  isRoofVisible = !isRoofVisible;
+  btnRoofToggle.textContent = isRoofVisible ? '隐藏顶棚' : '显示顶棚';
+});
+btnAutoRotate.addEventListener('click', () => {
+  isAutoRotating = !isAutoRotating;
+  controls.autoRotate = isAutoRotating;
+  controls.autoRotateSpeed = 1.0;
+  btnAutoRotate.classList.toggle('active', isAutoRotating);
+});
+btnReset.addEventListener('click', () => {
+  fitCameraToModel();
+  if (isAutoRotating) { isAutoRotating = false; controls.autoRotate = false; btnAutoRotate.classList.remove('active'); }
+  if (isExploded) { isExploded = false; btnExplode.textContent = '拆分顶棚'; btnExplode.classList.remove('active'); }
+});
+opacitySlider.addEventListener('input', () => {
+  const v = parseInt(opacitySlider.value) / 100;
+  roofGroup.traverse(c => {
+    if (c.isMesh && c.material) {
+      const set = (m) => { m.transparent = true; m.opacity = v; m.needsUpdate = true; };
+      if (Array.isArray(c.material)) c.material.forEach(set);
+      else set(c.material);
+    }
+  });
+});
+
+window.addEventListener('keydown', e => {
+  const map = { e:btnExplode, h:btnRoofToggle, f:()=>document.getElementById('btn-view-front').click(), s:()=>document.getElementById('btn-view-side').click(), t:()=>document.getElementById('btn-view-top').click(), v:()=>document.getElementById('btn-view-full').click(), a:btnAutoRotate, r:btnReset };
+  const el = map[e.key.toLowerCase()];
+  if (el) typeof el === 'function' ? el() : el.click();
+});
+window.addEventListener('resize', () => {
+  camera.aspect = container.clientWidth / container.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(container.clientWidth, container.clientHeight);
+});
+
+// ==================== 主循环 ====================
+const clock = new THREE.Clock();
+(function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.15);
+  controls.update();
+
+  roofGroup.position.lerp(isExploded ? explodeOffset : new THREE.Vector3(), 4 * dt);
+
+  roofGroup.visible = isRoofVisible;
+
+  particles.rotation.y += dt * 0.04;
+  renderer.render(scene, camera);
+})();
+</script>
+</body>
+</html>
